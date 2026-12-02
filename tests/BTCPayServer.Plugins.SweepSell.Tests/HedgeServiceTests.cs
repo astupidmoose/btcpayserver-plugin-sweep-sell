@@ -1,3 +1,4 @@
+using BTCPayServer.Plugins.SweepSell.Controllers;
 using BTCPayServer.Events;
 using BTCPayServer.Plugins.SweepSell.Conversion;
 using BTCPayServer.Plugins.SweepSell.Exchanges;
@@ -73,6 +74,18 @@ public class HedgeServiceTests
         Assert.Empty(_exchange.Orders);
         Assert.Empty(State.Pending); // the save after the run doesn't keep it
         Assert.Contains(State.Activity, a => a.Message.Contains("unexpected error"));
+    }
+
+    [Fact]
+    public async Task AHedgeRunByHandFinishesWhenTheBrowserLeaves()
+    {
+        Configure();
+        Invoice("inv-1", 0.1m);
+        var controller = ManualRuns.BrowserGone(new UISweepSellController(_repository, null!, Protector, new ExchangeRegistry([_exchange]),
+            null!, null!, null!, Service(), new ManualRuns.AllowAll(), _clock, null!, NullLogger<UISweepSellController>.Instance, new ManualRuns.Lifetime()));
+        await controller.RunHedge(_storeId);
+        Assert.False(Assert.Single(_exchange.Orders).ValidateOnly);
+        Assert.Empty(State.Pending);
     }
 
     [Fact]

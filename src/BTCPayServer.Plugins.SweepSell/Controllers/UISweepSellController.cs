@@ -20,6 +20,7 @@ using BTCPayServer.Plugins.Wallets;
 using BTCPayServer.Services.Stores;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
 namespace BTCPayServer.Plugins.SweepSell.Controllers;
@@ -29,9 +30,16 @@ namespace BTCPayServer.Plugins.SweepSell.Controllers;
 [Authorize(Policy = Policies.CanModifyStoreSettings, AuthenticationSchemes = AuthenticationSchemes.Cookie)]
 public class UISweepSellController(ISweepSellRepository repository, IPayoutRepository payouts, SecretProtector protector, ExchangeRegistry exchanges,
     ConvertService convert, SweepService sweep, IStoreWallets wallets, HedgeService hedge, IAuthorizationService authorization, TimeProvider clock,
-    StoreRepository stores, ILogger<UISweepSellController> logger)
+    StoreRepository stores, ILogger<UISweepSellController> logger, IHostApplicationLifetime lifetime)
     : Controller
 {
+    /// <summary>
+    /// For the buttons that send coins or place orders: a run started by hand finishes even if the browser leaves or a proxy
+    /// times out, as a scheduled run does. Cancelled mid-send, the answer (txid, order IDs) would be lost and the sweep or order
+    /// left to be looked up later. Only stopping the server cancels it.
+    /// </summary>
+    CancellationToken RunToken => lifetime.ApplicationStopping;
+
     public const string SettingsView = SweepSellPlugin.ViewsDirectory + "/Settings.cshtml";
 
     [HttpGet("")]
@@ -273,9 +281,9 @@ public class UISweepSellController(ISweepSellRepository repository, IPayoutRepos
     }
 
     [HttpPost("convert/run")]
-    public async Task<IActionResult> RunConvert(string storeId, CancellationToken cancellationToken)
+    public async Task<IActionResult> RunConvert(string storeId)
     {
-        var result = await convert.RunAsync(storeId, cancellationToken);
+        var result = await convert.RunAsync(storeId, RunToken);
         TempData.SetStatusMessageModel(new StatusMessageModel
         {
             Severity = result == ConvertRunResult.Ran ? StatusMessageModel.StatusSeverity.Success : StatusMessageModel.StatusSeverity.Warning,
@@ -303,11 +311,11 @@ public class UISweepSellController(ISweepSellRepository repository, IPayoutRepos
     }
 
     [HttpPost("sweep/run")]
-    public async Task<IActionResult> RunSweep(string storeId, CancellationToken cancellationToken)
+    public async Task<IActionResult> RunSweep(string storeId)
     {
         if (!await CanSpendAsync(storeId))
             return Forbid();
-        var result = await sweep.RunAsync(storeId, wait: false, cancellationToken);
+        var result = await sweep.RunAsync(storeId, wait: false, RunToken);
         TempData.SetStatusMessageModel(new StatusMessageModel
         {
             Severity = result == SweepRunResult.Ran ? StatusMessageModel.StatusSeverity.Success : StatusMessageModel.StatusSeverity.Warning,
@@ -351,11 +359,11 @@ public class UISweepSellController(ISweepSellRepository repository, IPayoutRepos
     }
 
     [HttpPost("sweep/awaiting/{txid}/bump")]
-    public async Task<IActionResult> BumpSweepFee(string storeId, string txid, decimal feeRate, CancellationToken cancellationToken)
+    public async Task<IActionResult> BumpSweepFee(string storeId, string txid, decimal feeRate)
     {
         if (!await CanSpendAsync(storeId))
             return Forbid();
-        var (done, message) = await sweep.BumpFeeAsync(storeId, txid, feeRate, cancellationToken);
+        var (done, message) = await sweep.BumpFeeAsync(storeId, txid, feeRate, RunToken);
         TempData.SetStatusMessageModel(new StatusMessageModel
         {
             Severity = done ? StatusMessageModel.StatusSeverity.Success : StatusMessageModel.StatusSeverity.Error,
@@ -379,9 +387,9 @@ public class UISweepSellController(ISweepSellRepository repository, IPayoutRepos
     }
 
     [HttpPost("hedge/run")]
-    public async Task<IActionResult> RunHedge(string storeId, CancellationToken cancellationToken)
+    public async Task<IActionResult> RunHedge(string storeId)
     {
-        var result = await hedge.RunAsync(storeId, cancellationToken);
+        var result = await hedge.RunAsync(storeId, RunToken);
         TempData.SetStatusMessageModel(new StatusMessageModel
         {
             Severity = result == HedgeRunResult.Ran ? StatusMessageModel.StatusSeverity.Success : StatusMessageModel.StatusSeverity.Warning,

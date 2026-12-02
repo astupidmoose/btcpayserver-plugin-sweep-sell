@@ -1,3 +1,4 @@
+using BTCPayServer.Plugins.SweepSell.Controllers;
 using BTCPayServer.Plugins.SweepSell.Conversion;
 using BTCPayServer.Plugins.SweepSell.Exchanges;
 using BTCPayServer.Plugins.SweepSell.Settings;
@@ -1329,6 +1330,38 @@ public class SweepServiceTests
         await service.WatchDepositsAsync(Ct);
         Assert.Equal("bumped-tx", Assert.Single(State.Awaiting).Txid);
         Assert.True(State.Stopped.ContainsKey("BTC")); // only the owner resumes it
+    }
+
+    UISweepSellController Controller(bool stopping = false) => ManualRuns.BrowserGone(new UISweepSellController(_repository, null!, Protector,
+        new ExchangeRegistry([_exchange]), null!, Service(), _wallets, null!, new ManualRuns.AllowAll(), _clock, null!,
+        NullLogger<UISweepSellController>.Instance, new ManualRuns.Lifetime(stopping)));
+
+    [Fact]
+    public async Task ASweepRunByHandFinishesWhenTheBrowserLeaves()
+    {
+        Configure();
+        await Controller().RunSweep(_storeId);
+        Assert.Single(_wallets.Broadcasts);
+        Assert.Empty(State.Pending);
+        Assert.Single(State.Awaiting);
+    }
+
+    [Fact]
+    public async Task ASweepRunByHandStopsWithTheServer()
+    {
+        Configure();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Controller(stopping: true).RunSweep(_storeId));
+        Assert.Empty(_wallets.Broadcasts);
+    }
+
+    [Fact]
+    public async Task AFeeBumpByHandFinishesWhenTheBrowserLeaves()
+    {
+        Configure();
+        Awaiting("BTC", "sweep-tx", TimeSpan.FromHours(20));
+        await Controller().BumpSweepFee(_storeId, "sweep-tx", 3);
+        Assert.Contains("signed-bumped-sweep-tx", _wallets.Broadcasts);
+        Assert.Equal("bumped-sweep-tx", Assert.Single(State.Awaiting).Txid);
     }
 
     [Fact]

@@ -1,3 +1,4 @@
+using BTCPayServer.Plugins.SweepSell.Controllers;
 using BTCPayServer.Plugins.SweepSell.Conversion;
 using BTCPayServer.Plugins.SweepSell.Exchanges;
 using BTCPayServer.Plugins.SweepSell.Settings;
@@ -63,6 +64,19 @@ public class ConvertTests
         Assert.Empty(_exchange.Orders);
         Assert.Empty(State.Pending); // the save after the run doesn't keep it
         Assert.Contains(State.Activity, a => a.Message.Contains("unexpected error"));
+    }
+
+    [Fact]
+    public async Task AConvertRunByHandFinishesWhenTheBrowserLeaves()
+    {
+        Configure(assets: "DOGE");
+        _exchange.Balances["DOGE"] = 100m;
+        var controller = ManualRuns.BrowserGone(new UISweepSellController(_repository, null!, Protector, new ExchangeRegistry([_exchange]),
+            Service(), null!, null!, null!, new ManualRuns.AllowAll(), _clock, null!, NullLogger<UISweepSellController>.Instance, new ManualRuns.Lifetime()));
+        await controller.RunConvert(StoreId);
+        Assert.False(Assert.Single(_exchange.Orders).ValidateOnly);
+        Assert.Empty(State.Pending);
+        Assert.Contains(State.Activity, a => a.Outcome == ActivityOutcome.Sold);
     }
 
     [Fact]
