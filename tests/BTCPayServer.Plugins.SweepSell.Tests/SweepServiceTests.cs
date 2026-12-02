@@ -46,6 +46,18 @@ public class SweepServiceTests
     SweepState State => _repository.SweepStates[_storeId];
 
     [Fact]
+    public async Task ASweepThatCouldntBeSavedAsPendingIsNeitherBroadcastNorKept()
+    {
+        Configure();
+        _repository.FailNextPendingSave = true;
+        await Service().RunAsync(_storeId, wait: false, Ct);
+        Assert.Single(_wallets.Built);
+        Assert.Empty(_wallets.Broadcasts);
+        Assert.Empty(State.Pending); // the save after the run doesn't keep a signed transaction that was never sent
+        Assert.Contains(State.Activity, a => a.Message.Contains("unexpected error"));
+    }
+
+    [Fact]
     public async Task DryRunSignsButNeverBroadcasts()
     {
         Configure(dryRun: true);

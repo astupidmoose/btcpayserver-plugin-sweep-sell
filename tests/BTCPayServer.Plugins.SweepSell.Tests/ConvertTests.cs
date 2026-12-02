@@ -54,6 +54,18 @@ public class ConvertTests
     }
 
     [Fact]
+    public async Task AnOrderThatCouldntBeSavedAsPendingIsNeitherSentNorKept()
+    {
+        Configure(assets: "DOGE");
+        _exchange.Balances["DOGE"] = 100m;
+        _repository.FailNextPendingSave = true;
+        await Service().RunAsync(StoreId, Ct);
+        Assert.Empty(_exchange.Orders);
+        Assert.Empty(State.Pending); // the save after the run doesn't keep it
+        Assert.Contains(State.Activity, a => a.Message.Contains("unexpected error"));
+    }
+
+    [Fact]
     public async Task ConfirmedOrderIdsAreSavedBeforeTheFillIsLookedUp()
     {
         Configure(assets: "DOGE");

@@ -64,6 +64,18 @@ public class HedgeServiceTests
     }
 
     [Fact]
+    public async Task AnOrderThatCouldntBeSavedAsPendingIsNeitherSentNorKept()
+    {
+        Configure();
+        Invoice("inv-1", 0.1m);
+        _repository.FailNextPendingSave = true;
+        await Service().OnInvoiceAsync("inv-1", Ct);
+        Assert.Empty(_exchange.Orders);
+        Assert.Empty(State.Pending); // the save after the run doesn't keep it
+        Assert.Contains(State.Activity, a => a.Message.Contains("unexpected error"));
+    }
+
+    [Fact]
     public async Task EachInvoiceIsHedgedOnce()
     {
         Configure();

@@ -27,21 +27,47 @@ sealed class MemoryRepository : ISweepSellRepository
     public Task<ConvertState> GetConvertStateAsync(string storeId) =>
         Task.FromResult(States.TryGetValue(storeId, out var s) ? Copy(s) : new ConvertState());
 
-    public Task SaveConvertStateAsync(string storeId, ConvertState state) { States[storeId] = Copy(state); return Task.CompletedTask; }
+    public Task SaveConvertStateAsync(string storeId, ConvertState state)
+    {
+        FailIfPending(state.Pending.Count);
+        States[storeId] = Copy(state);
+        return Task.CompletedTask;
+    }
+
+    /// <summary>The next save of a convert, sweep or hedge state holding a pending entry throws, as a database error would.</summary>
+    public bool FailNextPendingSave { get; set; }
+
+    void FailIfPending(int pending)
+    {
+        if (!FailNextPendingSave || pending == 0)
+            return;
+        FailNextPendingSave = false;
+        throw new InvalidOperationException("test database error");
+    }
 
     public System.Collections.Concurrent.ConcurrentDictionary<string, SweepState> SweepStates { get; } = new();
 
     public Task<SweepState> GetSweepStateAsync(string storeId) =>
         Task.FromResult(SweepStates.TryGetValue(storeId, out var s) ? Copy(s) : new SweepState());
 
-    public Task SaveSweepStateAsync(string storeId, SweepState state) { SweepStates[storeId] = Copy(state); return Task.CompletedTask; }
+    public Task SaveSweepStateAsync(string storeId, SweepState state)
+    {
+        FailIfPending(state.Pending.Count);
+        SweepStates[storeId] = Copy(state);
+        return Task.CompletedTask;
+    }
 
     public System.Collections.Concurrent.ConcurrentDictionary<string, HedgeState> HedgeStates { get; } = new();
 
     public Task<HedgeState> GetHedgeStateAsync(string storeId) =>
         Task.FromResult(HedgeStates.TryGetValue(storeId, out var s) ? Copy(s) : new HedgeState());
 
-    public Task SaveHedgeStateAsync(string storeId, HedgeState state) { HedgeStates[storeId] = Copy(state); return Task.CompletedTask; }
+    public Task SaveHedgeStateAsync(string storeId, HedgeState state)
+    {
+        FailIfPending(state.Pending.Count);
+        HedgeStates[storeId] = Copy(state);
+        return Task.CompletedTask;
+    }
 
     static T Copy<T>(T s) => Newtonsoft.Json.JsonConvert.DeserializeObject<T>(Newtonsoft.Json.JsonConvert.SerializeObject(s))!;
 }
