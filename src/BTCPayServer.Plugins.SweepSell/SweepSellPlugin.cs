@@ -34,7 +34,7 @@ public class SweepSellPlugin : BaseBTCPayServerPlugin
         services.AddSingleton<ISweepSellRepository>(provider => provider.GetRequiredService<SweepSellSettingsRepository>());
         services.TryAddSingleton(System.TimeProvider.System);
 
-        services.AddHttpClient(KrakenConnector.HttpClientName);
+        KrakenConnector.AddHttpClient(services);
         services.AddSingleton(provider => new KrakenConnector(
             provider.GetRequiredService<System.Net.Http.IHttpClientFactory>().CreateClient(KrakenConnector.HttpClientName)));
         services.AddSingleton<IExchangeConnector>(provider => provider.GetRequiredService<KrakenConnector>());

@@ -16,6 +16,7 @@ using BTCPayServer.Plugins.SweepSell.Payout;
 using BTCPayServer.Plugins.SweepSell.Settings;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
 namespace BTCPayServer.Plugins.SweepSell.Controllers;
@@ -28,7 +29,7 @@ namespace BTCPayServer.Plugins.SweepSell.Controllers;
 [Authorize(AuthenticationSchemes = AuthenticationSchemes.Cookie)]
 [Authorize(Policy = Policies.CanModifyStoreSettings, AuthenticationSchemes = AuthenticationSchemes.Cookie)]
 public class UISweepSellPayoutController(IPayoutRepository payouts, ISweepSellRepository repository, SecretProtector protector,
-    WithdrawalRegistry withdrawals, PayoutService payout, ILogger<UISweepSellPayoutController> logger) : Controller
+    WithdrawalRegistry withdrawals, PayoutService payout, ILogger<UISweepSellPayoutController> logger, IHostApplicationLifetime lifetime) : Controller
 {
     public const string PayoutView = SweepSellPlugin.ViewsDirectory + "/Payout.cshtml";
 
@@ -124,9 +125,11 @@ public class UISweepSellPayoutController(IPayoutRepository payouts, ISweepSellRe
     }
 
     [HttpPost("run")]
-    public async Task<IActionResult> RunPayout(string storeId, CancellationToken cancellationToken)
+    public async Task<IActionResult> RunPayout(string storeId)
     {
-        var result = await payout.RunAsync(storeId, cancellationToken);
+        // Finishes even if the browser leaves: cancelled mid-withdrawal, its reference would be lost and the withdrawal left to be
+        // looked up in the exchange's history. Only stopping the server cancels it.
+        var result = await payout.RunAsync(storeId, lifetime.ApplicationStopping);
         TempData.SetStatusMessageModel(new StatusMessageModel
         {
             Severity = result == PayoutRunResult.Ran ? StatusMessageModel.StatusSeverity.Success : StatusMessageModel.StatusSeverity.Warning,

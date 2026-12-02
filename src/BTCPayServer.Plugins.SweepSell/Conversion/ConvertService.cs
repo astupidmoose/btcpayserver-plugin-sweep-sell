@@ -244,6 +244,8 @@ public class ConvertService(ISweepSellRepository repository, SecretProtector pro
                 }
                 catch
                 {
+                    // Not sent, so it must not be saved as pending by the save after the run either.
+                    state.Pending.Remove(pending);
                     sale.Dispose(); // nothing was sent
                     throw;
                 }

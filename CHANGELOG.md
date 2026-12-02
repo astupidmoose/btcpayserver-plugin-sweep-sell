@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.12 (beta)
+
+Fixes from an independent code audit. Where funds go, how amounts are calculated and how sends are confirmed are unchanged; the first point changes what is remembered as sent.
+
+- **A sweep, sale or hedge that couldn't be recorded is no longer kept as sent.** Before broadcasting a sweep or placing an order, the plugin saves it as pending, so a lost answer is found again. If that save failed (a database error), the run stopped without sending, but the save at the end of the run still kept the entry: the next run would broadcast that sweep after all, and a sale or hedge stopped selling for a few minutes while it looked for an order that was never placed. It is now dropped, as payout already did.
+- **Run now and Bump fee finish even if the browser leaves.** Closing the tab, reloading, or a proxy timing out while a run was sending cancelled the exchange or node call midway. The answer (transaction ID, order or withdrawal reference) was lost and the entry left to be looked up later; after a fee bump, the new transaction wasn't recorded. These now run to the end like scheduled runs; only stopping the server cancels them.
+- **Payout no longer stops on a withdrawal time with a fraction.** One withdrawal listed with a time such as `1700000000.5` made the whole history unreadable ("no valid time"), which stops every payout. The fraction is now dropped.
+- **Locked (staked) balances are never taken for the asset itself** in Kraken's deposit and withdrawal history. An entry named e.g. `XBT.S` was counted as BTC.
+- **Convert refuses Kraken's other names for a coin.** Balances are read under the plugin's names, so a coin entered as XBT or XDG was never found and never sold, and XBT slipped past the check that keeps BTC out of Convert while hedging. Save now asks for BTC or DOGE instead.
+- Kraken calls give up after 45 seconds instead of 100, and its connections are renewed every few minutes, so a change of Kraken's server addresses is picked up without a restart.
+- The Bump fee form is shown only to users who may spend from the store's wallet (others were already refused).
+
 ## 0.1.11 (beta)
 
 - **Remove a sweep from "Waiting for the exchange" by hand.** A sweep that never reached the exchange (for example, its coins were spent by another transaction, which the plugin can take for a fee bump) stayed listed until its watch ran out and then stopped the coin. The wallet can't prove where a sweep's coins went, so only the owner can say it never arrived: each waiting sweep now has a Remove button. It is then no longer watched, which the activity log records; a stopped coin stays stopped until resumed, and today's cap isn't given back. Remove one only after checking on the exchange.

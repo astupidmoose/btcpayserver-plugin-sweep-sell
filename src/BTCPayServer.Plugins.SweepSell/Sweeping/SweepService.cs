@@ -365,7 +365,16 @@ public class SweepService(ISweepSellRepository repository, SecretProtector prote
                 };
                 // Saved before broadcasting: if the answer is lost or the server stops, the next run finds or rebroadcasts this same transaction.
                 state.Pending.Add(pending);
-                await repository.SaveSweepStateAsync(storeId, state);
+                try
+                {
+                    await repository.SaveSweepStateAsync(storeId, state);
+                }
+                catch
+                {
+                    // Not broadcast, so it must not be saved as pending by the save after the run either.
+                    state.Pending.Remove(pending);
+                    throw;
+                }
                 BroadcastOutcome outcome;
                 try
                 {

@@ -10,6 +10,21 @@ public class KrakenTests
     static readonly Guid OrderId = Guid.Parse("00000000-0000-4000-8000-000000000001");
 
     [Fact]
+    public void KrakensHttpClientTimesOutAndRenewsItsConnections()
+    {
+        var services = new Microsoft.Extensions.DependencyInjection.ServiceCollection();
+        KrakenConnector.AddHttpClient(services);
+        using var provider = Microsoft.Extensions.DependencyInjection.ServiceCollectionContainerBuilderExtensions.BuildServiceProvider(services);
+        var factory = (IHttpClientFactory)provider.GetService(typeof(IHttpClientFactory))!;
+        Assert.Equal(KrakenConnector.RequestTimeout, factory.CreateClient(KrakenConnector.HttpClientName).Timeout);
+        Assert.True(KrakenConnector.RequestTimeout > KrakenConnector.OrderDeadline);
+        HttpMessageHandler handler = ((IHttpMessageHandlerFactory)provider.GetService(typeof(IHttpMessageHandlerFactory))!).CreateHandler(KrakenConnector.HttpClientName);
+        while (handler is DelegatingHandler delegating)
+            handler = delegating.InnerHandler!;
+        Assert.Equal(TimeSpan.FromMinutes(5), Assert.IsType<SocketsHttpHandler>(handler).PooledConnectionLifetime);
+    }
+
+    [Fact]
     public void SignatureFollowsKrakensScheme()
     {
         // Invented key (bytes 1..64); the expected value was computed separately as
@@ -744,6 +759,7 @@ public class KrakenTests
         http.Responses["/0/private/DepositStatus"] = $$$"""
             {"error":[],"result":{"deposits":[
               {"asset":"XLTC","method":"Litecoin","txid":"{{{DepositTxid}}}","amount":"9","status":"Success"},
+              {"asset":"XBT.S","method":"Bitcoin","txid":"{{{DepositTxid}}}","amount":"7","status":"Success"},
               {"asset":"XXBT","method":"Bitcoin Lightning","txid":"{{{DepositTxid}}}","amount":"8","status":"Success"},
               {"asset":"XXBT","method":"Bitcoin","txid":"{{{DepositTxid}}}","amount":"0.25","status":"Success"}],"next_cursor":null}}
             """;

@@ -394,6 +394,8 @@ public class HedgeService(ISweepSellRepository repository, SecretProtector prote
                 }
                 catch
                 {
+                    // Not sent, so it must not be saved as pending by the save after the run either.
+                    state.Pending.Remove(pending);
                     sale.Dispose(); // nothing was sent
                     throw;
                 }

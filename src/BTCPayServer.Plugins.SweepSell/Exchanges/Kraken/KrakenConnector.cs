@@ -7,6 +7,7 @@ using System.Linq;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Extensions.DependencyInjection;
 using Newtonsoft.Json.Linq;
 
 namespace BTCPayServer.Plugins.SweepSell.Exchanges.Kraken;
@@ -18,6 +19,20 @@ namespace BTCPayServer.Plugins.SweepSell.Exchanges.Kraken;
 public class KrakenConnector(HttpClient http, TimeProvider? clock = null) : IExchangeConnector
 {
     public const string HttpClientName = "SweepSell.Kraken";
+
+    /// <summary>
+    /// Longest wait for one Kraken answer: past the order deadline, so a sell's answer normally arrives, and well under
+    /// HttpClient's 100-second default. No answer in time is an unknown outcome, which is looked up, never retried blindly.
+    /// </summary>
+    public static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(45);
+
+    /// <summary>
+    /// Registers the HTTP client the connector keeps for the server's lifetime. Its pooled connections are renewed every few
+    /// minutes, so a change of Kraken's addresses (DNS) is picked up without a restart.
+    /// </summary>
+    public static IHttpClientBuilder AddHttpClient(IServiceCollection services) =>
+        services.AddHttpClient(HttpClientName, client => client.Timeout = RequestTimeout)
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5) });
     static readonly Uri BaseUri = new("https://api.kraken.com");
 
     // Kraken's legacy asset names (X/Z prefixed) and its own tickers for BTC and DOGE.
@@ -46,6 +61,7 @@ public class KrakenConnector(HttpClient http, TimeProvider? clock = null) : IExc
 
     // Every name Kraken has for an asset (USD, ZUSD; BTC, XBT, XXBT) gives the same key, as the balances are read.
     public string AssetKey(string asset) => ToKraken(Ticker(asset));
+    public string TickerOf(string asset) => Ticker(asset);
 
     /// <summary>
     /// The ticker for any name Kraken has for an asset (XBT and XXBT are BTC, ZUSD is USD), as balances and listed
@@ -81,6 +97,13 @@ public class KrakenConnector(HttpClient http, TimeProvider? clock = null) : IExc
         }
         return FromKraken.TryGetValue(asset, out var mapped) ? mapped : asset.ToUpperInvariant();
     }
+
+    /// <summary>
+    /// Whether Kraken's asset name is <paramref name="asset"/> (our ticker or Kraken's). A locked suffixed balance (staked
+    /// ".S", ".M", ".B"...) is never the asset itself.
+    /// </summary>
+    internal static bool IsAsset(string krakenAsset, string asset) =>
+        FromKrakenAsset(krakenAsset) is { } ticker && string.Equals(ticker, Ticker(asset), StringComparison.OrdinalIgnoreCase);
 
     // The deposit method of each coin's own on-chain network, by Kraken's method name. Sweeps send on-chain,
     // so a Lightning or other-network method of the same asset must never be picked.
@@ -202,9 +225,8 @@ public class KrakenConnector(HttpClient http, TimeProvider? clock = null) : IExc
                 throw new ExchangeException("Kraken sent a deposit without a usable transaction ID.");
             foreach (var entry in deposits.Cast<JObject>())
             {
-                // Kraken filtered by asset and method already; an entry of another one is not counted.
-                if (Text(entry["asset"]) is { } entryAsset && FromKrakenAsset(entryAsset) is { } ticker &&
-                    !string.Equals(ticker, Ticker(asset), StringComparison.OrdinalIgnoreCase) ||
+                // Kraken filtered by asset and method already; an entry of another one, or of a locked (staked) asset, is not counted.
+                if (Text(entry["asset"]) is { } entryAsset && !IsAsset(entryAsset, asset) ||
                     Text(entry["method"]) is { } entryMethod && !string.Equals(entryMethod, method, StringComparison.OrdinalIgnoreCase))
                     continue;
                 // A deposit Kraken credits through its own sweeping transaction lists the sender's transaction under

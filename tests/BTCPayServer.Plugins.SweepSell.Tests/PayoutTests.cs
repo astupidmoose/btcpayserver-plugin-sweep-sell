@@ -1,3 +1,4 @@
+using BTCPayServer.Plugins.SweepSell.Controllers;
 using BTCPayServer.Plugins.SweepSell.Conversion;
 using BTCPayServer.Plugins.SweepSell.Exchanges;
 using BTCPayServer.Plugins.SweepSell.Payout;
@@ -994,6 +995,17 @@ public class PayoutTests
         await Service().RunAsync(StoreId, Ct);
         Assert.Empty(State.Pending);
         Assert.Contains(State.Activity, a => a.Message.StartsWith("Found the earlier withdrawal"));
+    }
+
+    [Fact]
+    public async Task APayoutRunByHandFinishesWhenTheBrowserLeaves()
+    {
+        Configure();
+        _exchange.Balance = 500m;
+        var controller = ManualRuns.BrowserGone(new UISweepSellPayoutController(_payouts, _main, Protector, new WithdrawalRegistry([_exchange]),
+            Service(), NullLogger<UISweepSellPayoutController>.Instance, new ManualRuns.Lifetime()));
+        await controller.RunPayout(StoreId);
+        Assert.Single(_exchange.Withdrawals);
     }
 
     [Fact]
