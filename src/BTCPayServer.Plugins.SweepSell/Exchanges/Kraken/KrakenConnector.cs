@@ -82,6 +82,13 @@ public class KrakenConnector(HttpClient http, TimeProvider? clock = null) : IExc
         return FromKraken.TryGetValue(asset, out var mapped) ? mapped : asset.ToUpperInvariant();
     }
 
+    /// <summary>
+    /// Whether Kraken's asset name is <paramref name="asset"/> (our ticker or Kraken's). A locked suffixed balance (staked
+    /// ".S", ".M", ".B"...) is never the asset itself.
+    /// </summary>
+    internal static bool IsAsset(string krakenAsset, string asset) =>
+        FromKrakenAsset(krakenAsset) is { } ticker && string.Equals(ticker, Ticker(asset), StringComparison.OrdinalIgnoreCase);
+
     // The deposit method of each coin's own on-chain network, by Kraken's method name. Sweeps send on-chain,
     // so a Lightning or other-network method of the same asset must never be picked.
     static readonly Dictionary<string, string> OnChainMethods = new(StringComparer.OrdinalIgnoreCase)
@@ -202,9 +209,8 @@ public class KrakenConnector(HttpClient http, TimeProvider? clock = null) : IExc
                 throw new ExchangeException("Kraken sent a deposit without a usable transaction ID.");
             foreach (var entry in deposits.Cast<JObject>())
             {
-                // Kraken filtered by asset and method already; an entry of another one is not counted.
-                if (Text(entry["asset"]) is { } entryAsset && FromKrakenAsset(entryAsset) is { } ticker &&
-                    !string.Equals(ticker, Ticker(asset), StringComparison.OrdinalIgnoreCase) ||
+                // Kraken filtered by asset and method already; an entry of another one, or of a locked (staked) asset, is not counted.
+                if (Text(entry["asset"]) is { } entryAsset && !IsAsset(entryAsset, asset) ||
                     Text(entry["method"]) is { } entryMethod && !string.Equals(entryMethod, method, StringComparison.OrdinalIgnoreCase))
                     continue;
                 // A deposit Kraken credits through its own sweeping transaction lists the sender's transaction under

@@ -97,6 +97,9 @@ public class KrakenWithdrawals(KrakenConnector kraken) : IWithdrawalConnector
             : throw new ExchangeException($"Kraken accepted the {amount} {asset} withdrawal but returned no reference. Check your Kraken withdrawals before doing anything else.");
     }
 
+    // The last second DateTimeOffset can hold (9999-12-31).
+    const long MaxUnixSeconds = 253_402_300_799;
+
     /// <summary>Most pages of withdrawals read (500 each); past that the history is refused rather than read in part.</summary>
     public const int MaxWithdrawalPages = 20;
 
@@ -124,14 +127,16 @@ public class KrakenWithdrawals(KrakenConnector kraken) : IWithdrawalConnector
         {
             if (token is not JObject entry)
                 throw new ExchangeException("Kraken sent an unexpected withdrawal entry.");
-            // Kraken filtered by asset already; an entry of another asset is not counted.
-            if (Text(entry["asset"]) is { } entryAsset && FromKrakenAsset(entryAsset) is { } ticker &&
-                !string.Equals(ticker, Ticker(asset), StringComparison.OrdinalIgnoreCase))
+            // Kraken filtered by asset already; an entry of another asset, or of a locked (staked) one, is not counted.
+            if (Text(entry["asset"]) is { } entryAsset && !IsAsset(entryAsset, asset))
                 continue;
             var refid = Text(entry["refid"]) is { Length: > 0 } r ? r : throw new ExchangeException("Kraken sent a withdrawal without a reference.");
+            // A whole number of seconds, which Kraken may also send with a fraction (read as a decimal): the fraction is dropped.
             if (entry["time"] is not JValue { Type: JTokenType.Integer or JTokenType.Float } time ||
-                !long.TryParse(Text(time), NumberStyles.Integer, CultureInfo.InvariantCulture, out var seconds))
+                !decimal.TryParse(Text(time), NumberStyles.Float, CultureInfo.InvariantCulture, out var exact) ||
+                exact < 0 || exact > MaxUnixSeconds)
                 throw new ExchangeException($"Kraken sent no valid time for withdrawal {refid}.");
+            var seconds = (long)decimal.Truncate(exact);
             var prop = Text(entry["status-prop"]);
             var status = Text(entry["status"]) switch
             {

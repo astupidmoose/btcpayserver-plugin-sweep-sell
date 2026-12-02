@@ -744,6 +744,7 @@ public class KrakenTests
         http.Responses["/0/private/DepositStatus"] = $$$"""
             {"error":[],"result":{"deposits":[
               {"asset":"XLTC","method":"Litecoin","txid":"{{{DepositTxid}}}","amount":"9","status":"Success"},
+              {"asset":"XBT.S","method":"Bitcoin","txid":"{{{DepositTxid}}}","amount":"7","status":"Success"},
               {"asset":"XXBT","method":"Bitcoin Lightning","txid":"{{{DepositTxid}}}","amount":"8","status":"Success"},
               {"asset":"XXBT","method":"Bitcoin","txid":"{{{DepositTxid}}}","amount":"0.25","status":"Success"}],"next_cursor":null}}
             """;

@@ -150,8 +150,9 @@ public class KrakenWithdrawalsTests
         http.Responses["/0/private/WithdrawStatus"] = """
             {"error":[],"result":[
               {"asset":"ZUSD","refid":"R1","amount":"99.00","fee":"1.00","time":1893456000,"status":"Success","key":"test-bank"},
-              {"asset":"XXBT","refid":"R2","amount":"1","fee":"0","time":1893456100,"status":"Pending"}]}
-            """;
+              {"asset":"XXBT","refid":"R2","amount":"1","fee":"0","time":1893456100,"status":"Pending"},
+              {"asset":"USD.M","refid":"R3","amount":"5","fee":"0","time":1893456200,"status":"Pending"}]}
+            """; // a locked (suffixed) balance of the asset isn't the asset
         var records = await kraken.GetRecentWithdrawalsAsync(Credentials, asset, DateTimeOffset.FromUnixTimeSeconds(1893400000), Ct);
         Assert.Equal(["R1"], records.Select(r => r.Reference));
         Assert.Equal(["test-bank"], (await kraken.GetDestinationsAsync(Credentials, asset, Ct)).Select(d => d.Name));
@@ -242,6 +243,22 @@ public class KrakenWithdrawalsTests
     }
 
     [Theory]
+    [InlineData("1893456000.5")]
+    [InlineData("1893456000.0")]
+    [InlineData("1893456000")]
+    public async Task AWithdrawalTimeWithAFractionIsRead(string time)
+    {
+        var (http, kraken) = Setup();
+        http.Responses["/0/private/WithdrawStatus"] =
+            $$"""{"error":[],"result":[{"asset":"ZUSD","refid":"R1","amount":"50","fee":"1","time":{{time}},"status":"Pending"}]}""";
+        var record = Assert.Single(await kraken.GetRecentWithdrawalsAsync(Credentials, "USD", DateTimeOffset.UnixEpoch, Ct));
+        Assert.Equal(DateTimeOffset.FromUnixTimeSeconds(1893456000), record.RequestedAt);
+    }
+
+    [Theory]
+    [InlineData("""{"error":[],"result":[{"asset":"ZUSD","refid":"R1","amount":"1","time":-1,"status":"Success"}]}""")] // negative time
+    [InlineData("""{"error":[],"result":[{"asset":"ZUSD","refid":"R1","amount":"1","time":1e20,"status":"Success"}]}""")] // past any date
+    [InlineData("""{"error":[],"result":[{"asset":"ZUSD","refid":"R1","amount":"1","time":"soon","status":"Success"}]}""")]
     [InlineData("""{"error":[],"result":[{"asset":"ZUSD","amount":"1","time":1,"status":"Success"}]}""")] // no reference
     [InlineData("""{"error":[],"result":[{"asset":"ZUSD","refid":"R1","amount":"1","status":"Success"}]}""")] // no time
     [InlineData("""{"error":[],"result":[{"asset":"ZUSD","refid":"R1","time":1,"status":"Success"}]}""")] // no amount
