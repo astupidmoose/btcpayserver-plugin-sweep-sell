@@ -456,8 +456,14 @@ public class UISweepSellController(ISweepSellRepository repository, IPayoutRepos
         var target = Clean(vm.ConvertTarget)?.ToUpperInvariant();
         if (assets.FirstOrDefault(a => !Ticker.IsMatch(a)) is { } badAsset)
             yield return (nameof(vm.ConvertAssets), $"\"{badAsset}\" isn't a ticker. Use letters and digits, e.g. DOGE, LTC.");
+        // Balances are keyed by our ticker, so an exchange's other name for a coin (Kraken's XBT, XDG) would never find any.
+        if (exchanges.Find(vm.ExchangeId) is { } exchange &&
+            assets.FirstOrDefault(a => Ticker.IsMatch(a) && exchange.TickerOf(a) != a) is { } alias)
+            yield return (nameof(vm.ConvertAssets), $"Enter {alias} as {exchange.TickerOf(alias)}, the name the plugin uses for it.");
         if (target is null || !Ticker.IsMatch(target))
             yield return (nameof(vm.ConvertTarget), "Enter the ticker to convert to, e.g. BTC.");
+        else if (exchanges.Find(vm.ExchangeId) is { } targetExchange && targetExchange.TickerOf(target) != target)
+            yield return (nameof(vm.ConvertTarget), $"Enter {target} as {targetExchange.TickerOf(target)}, the name the plugin uses for it.");
         else if (assets.Contains(target))
             yield return (nameof(vm.ConvertAssets), $"{target} is what you convert to; it can't also be converted.");
         if (vm.ConvertIntervalMinutes is < ConvertSettings.MinIntervalMinutes or > ConvertSettings.MaxIntervalMinutes)

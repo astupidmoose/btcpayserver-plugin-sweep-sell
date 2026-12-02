@@ -24,6 +24,9 @@ public interface IExchangeConnector
     /// <summary>The asset as the exchange identifies it, so two names for one asset (e.g. BTC and XBT) compare equal.</summary>
     string AssetKey(string asset) => asset.ToUpperInvariant();
 
+    /// <summary>Our ticker for an asset name the exchange may also use, e.g. XBT → BTC; balances are keyed by it.</summary>
+    string TickerOf(string asset) => asset.ToUpperInvariant();
+
     /// <summary>Spendable balances by asset: the total minus anything held by open orders. Zero balances are left out.</summary>
     Task<IReadOnlyDictionary<string, decimal>> GetAvailableBalancesAsync(ExchangeCredentials credentials, CancellationToken cancellationToken);
 

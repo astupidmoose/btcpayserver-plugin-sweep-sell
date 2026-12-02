@@ -119,6 +119,11 @@ public class SettingsTests
     [InlineData("DOGE", "", 15, false, nameof(SweepSellSettingsViewModel.ConvertTarget))]
     [InlineData("DOGE", "BTC", 1, false, nameof(SweepSellSettingsViewModel.ConvertIntervalMinutes))]
     [InlineData("", "BTC", 15, true, nameof(SweepSellSettingsViewModel.ConvertAssets))] // enabled with nothing to convert
+    // Kraken's other names for a coin: balances are keyed by our ticker, so XDG would never find any DOGE to sell.
+    [InlineData("XDG", "BTC", 15, false, nameof(SweepSellSettingsViewModel.ConvertAssets))]
+    [InlineData("DOGE, xbt", "USD", 15, false, nameof(SweepSellSettingsViewModel.ConvertAssets))]
+    [InlineData("DOGE", "XBT", 15, false, nameof(SweepSellSettingsViewModel.ConvertTarget))]
+    [InlineData("XMR, ETH, ZEC", "BTC", 15, true, null)]
     public void ConvertSettingsAreValidated(string assets, string target, int interval, bool enabled, string? errorField)
     {
         var errors = UISweepSellController.Validate(new SweepSellSettingsViewModel

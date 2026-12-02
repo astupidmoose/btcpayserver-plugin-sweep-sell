@@ -7,6 +7,7 @@ using System.Linq;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Extensions.DependencyInjection;
 using Newtonsoft.Json.Linq;
 
 namespace BTCPayServer.Plugins.SweepSell.Exchanges.Kraken;
@@ -18,6 +19,20 @@ namespace BTCPayServer.Plugins.SweepSell.Exchanges.Kraken;
 public class KrakenConnector(HttpClient http, TimeProvider? clock = null) : IExchangeConnector
 {
     public const string HttpClientName = "SweepSell.Kraken";
+
+    /// <summary>
+    /// Longest wait for one Kraken answer: past the order deadline, so a sell's answer normally arrives, and well under
+    /// HttpClient's 100-second default. No answer in time is an unknown outcome, which is looked up, never retried blindly.
+    /// </summary>
+    public static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(45);
+
+    /// <summary>
+    /// Registers the HTTP client the connector keeps for the server's lifetime. Its pooled connections are renewed every few
+    /// minutes, so a change of Kraken's addresses (DNS) is picked up without a restart.
+    /// </summary>
+    public static IHttpClientBuilder AddHttpClient(IServiceCollection services) =>
+        services.AddHttpClient(HttpClientName, client => client.Timeout = RequestTimeout)
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5) });
     static readonly Uri BaseUri = new("https://api.kraken.com");
 
     // Kraken's legacy asset names (X/Z prefixed) and its own tickers for BTC and DOGE.
@@ -46,6 +61,7 @@ public class KrakenConnector(HttpClient http, TimeProvider? clock = null) : IExc
 
     // Every name Kraken has for an asset (USD, ZUSD; BTC, XBT, XXBT) gives the same key, as the balances are read.
     public string AssetKey(string asset) => ToKraken(Ticker(asset));
+    public string TickerOf(string asset) => Ticker(asset);
 
     /// <summary>
     /// The ticker for any name Kraken has for an asset (XBT and XXBT are BTC, ZUSD is USD), as balances and listed

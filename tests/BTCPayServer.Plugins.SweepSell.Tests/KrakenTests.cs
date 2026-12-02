@@ -10,6 +10,21 @@ public class KrakenTests
     static readonly Guid OrderId = Guid.Parse("00000000-0000-4000-8000-000000000001");
 
     [Fact]
+    public void KrakensHttpClientTimesOutAndRenewsItsConnections()
+    {
+        var services = new Microsoft.Extensions.DependencyInjection.ServiceCollection();
+        KrakenConnector.AddHttpClient(services);
+        using var provider = Microsoft.Extensions.DependencyInjection.ServiceCollectionContainerBuilderExtensions.BuildServiceProvider(services);
+        var factory = (IHttpClientFactory)provider.GetService(typeof(IHttpClientFactory))!;
+        Assert.Equal(KrakenConnector.RequestTimeout, factory.CreateClient(KrakenConnector.HttpClientName).Timeout);
+        Assert.True(KrakenConnector.RequestTimeout > KrakenConnector.OrderDeadline);
+        HttpMessageHandler handler = ((IHttpMessageHandlerFactory)provider.GetService(typeof(IHttpMessageHandlerFactory))!).CreateHandler(KrakenConnector.HttpClientName);
+        while (handler is DelegatingHandler delegating)
+            handler = delegating.InnerHandler!;
+        Assert.Equal(TimeSpan.FromMinutes(5), Assert.IsType<SocketsHttpHandler>(handler).PooledConnectionLifetime);
+    }
+
+    [Fact]
     public void SignatureFollowsKrakensScheme()
     {
         // Invented key (bytes 1..64); the expected value was computed separately as

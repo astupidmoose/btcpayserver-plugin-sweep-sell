@@ -467,10 +467,13 @@
                                 <td>@awaiting.Amount @awaiting.Asset</td>
                                 <td><code class="text-break">@awaiting.Txid</code></td>
                                 <td>
+                                    @if (Model.CanSpend)
+                                    {
                                     <form method="post" asp-action="BumpSweepFee" asp-route-storeId="@storeId" asp-route-txid="@awaiting.Txid" class="d-flex gap-2">
                                         <input name="feeRate" type="number" step="any" min="0" max="@SweepSettings.MaxMinimumFeeRate" required class="form-control form-control-sm" style="max-width:7rem" placeholder="per vB" aria-label="New fee rate per vB" />
                                         <button type="submit" class="btn btn-sm btn-outline-primary text-nowrap">Bump fee</button>
                                     </form>
+                                    }
                                 </td>
                                 <td>
                                     @if (Model.CanSpend)
